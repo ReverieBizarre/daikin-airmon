@@ -1,0 +1,1206 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
+<title>大金空气质量监控 · AirMon</title>
+<style>
+  :root {
+    --bg: #f4f6f9;
+    --card: #ffffff;
+    --text: #111827;
+    --muted: #6b7280;
+    --border: #e5e7eb;
+    --accent: #0f766e;
+    --accent-soft: #ccfbf1;
+    --green: #10b981;
+    --amber: #f59e0b;
+    --red: #ef4444;
+    --gray: #94a3b8;
+    --shadow: 0 1px 3px rgba(0,0,0,.06), 0 1px 2px rgba(0,0,0,.04);
+    --grid-line: rgba(148,163,184,.2);
+  }
+  [data-theme="dark"] {
+    --bg: #0f172a;
+    --card: #1e293b;
+    --text: #f1f5f9;
+    --muted: #94a3b8;
+    --border: #334155;
+    --accent: #14b8a6;
+    --accent-soft: rgba(20,184,166,.16);
+    --shadow: 0 2px 6px rgba(0,0,0,.35);
+    --grid-line: rgba(148,163,184,.14);
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    line-height: 1.5;
+    padding: 16px;
+    font-variant-numeric: tabular-nums;
+  }
+  .container { max-width: 1220px; margin: 0 auto; display: flex; flex-direction: column; gap: 16px; }
+  .header {
+    background: var(--card); border: 1px solid var(--border); border-radius: 14px;
+    padding: 14px 18px; box-shadow: var(--shadow);
+    display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px;
+  }
+  .brand { display: flex; align-items: center; gap: 10px; }
+  .dot { width: 11px; height: 11px; border-radius: 50%; background: var(--gray); flex-shrink: 0; }
+  .dot.green { background: var(--green); box-shadow: 0 0 0 4px rgba(16,185,129,.18); }
+  .dot.amber { background: var(--amber); box-shadow: 0 0 0 4px rgba(245,158,11,.18); }
+  .dot.red { background: var(--red); box-shadow: 0 0 0 4px rgba(239,68,68,.18); }
+  .title { font-size: 18px; font-weight: 700; }
+  .subtitle { font-size: 12px; color: var(--muted); }
+  .pills { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+  .pill {
+    font-size: 12px; padding: 5px 10px; border-radius: 999px;
+    border: 1px solid var(--border); background: var(--bg); color: var(--text);
+    display: inline-flex; align-items: center; gap: 5px;
+  }
+  .pill.badge-green { background: rgba(16,185,129,.12); border-color: rgba(16,185,129,.35); color: #059669; font-weight: 600; }
+  .pill.badge-amber { background: rgba(245,158,11,.14); border-color: rgba(245,158,11,.4); color: #d97706; font-weight: 600; }
+  .pill.badge-red { background: rgba(239,68,68,.14); border-color: rgba(239,68,68,.4); color: #dc2626; font-weight: 600; }
+  [data-theme="dark"] .pill.badge-green { color: #34d399; }
+  [data-theme="dark"] .pill.badge-amber { color: #fbbf24; }
+  [data-theme="dark"] .pill.badge-red { color: #f87171; }
+  .btn {
+    border: 1px solid var(--border); background: var(--card); color: var(--text);
+    padding: 6px 12px; border-radius: 8px; font-size: 13px; cursor: pointer;
+    transition: .15s;
+  }
+  .btn:hover { border-color: var(--accent); color: var(--accent); }
+  .btn.active { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+
+  .cards-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(182px, 1fr));
+    gap: 12px;
+  }
+  .card {
+    background: var(--card); border: 1px solid var(--border); border-radius: 14px;
+    padding: 14px 16px; box-shadow: var(--shadow);
+  }
+  .metric-card { cursor: pointer; transition: transform .12s, border-color .15s; position: relative; }
+  .metric-card:hover { transform: translateY(-1px); border-color: var(--accent); }
+  .metric-card.selected { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent-soft); }
+  .m-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; }
+  .m-name { font-size: 13px; color: var(--muted); font-weight: 600; }
+  .m-tag { font-size: 11px; padding: 2px 7px; border-radius: 999px; font-weight: 600; }
+  .m-val-row { display: flex; align-items: baseline; gap: 5px; margin-bottom: 8px; }
+  .m-val { font-size: 28px; font-weight: 700; letter-spacing: -0.02em; }
+  .m-unit { font-size: 12px; color: var(--muted); }
+  .m-sub { font-size: 11px; color: var(--muted); display: flex; flex-direction: column; gap: 2px; border-top: 1px dashed var(--border); padding-top: 7px; }
+  .m-sub-row { display: flex; justify-content: space-between; gap: 6px; }
+
+  .toolbar {
+    display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px;
+    margin-bottom: 10px;
+  }
+  .btn-group { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+  .date-inputs { display: none; gap: 6px; align-items: center; flex-wrap: wrap; }
+  .date-inputs.show { display: flex; }
+  input[type="datetime-local"], input[type="text"], input[type="number"], select {
+    background: var(--bg); color: var(--text); border: 1px solid var(--border);
+    border-radius: 8px; padding: 5px 8px; font-size: 12px;
+  }
+
+  .chart-wrap { position: relative; width: 100%; height: 320px; user-select: none; }
+  .chart-wrap.sm { height: 190px; }
+  canvas { width: 100%; height: 100%; display: block; touch-action: pan-y; cursor: crosshair; }
+  .tooltip {
+    position: absolute; pointer-events: none; display: none; z-index: 10;
+    background: rgba(15,23,42,.92); color: #f8fafc; font-size: 12px;
+    padding: 8px 10px; border-radius: 8px; box-shadow: 0 4px 12px rgba(0,0,0,.25);
+    white-space: nowrap;
+  }
+  .overview-grid { display: none; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 12px; }
+  .overview-grid.show { display: grid; }
+  .mini-card { border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px; background: var(--bg); }
+  .mini-title { font-size: 13px; font-weight: 600; margin-bottom: 6px; display: flex; justify-content: space-between; }
+
+  .two-col { display: grid; grid-template-columns: 1.2fr 1fr; gap: 16px; }
+  @media (max-width: 860px) { .two-col { grid-template-columns: 1fr; } }
+
+  .sec-title { font-size: 15px; font-weight: 700; margin-bottom: 10px; display: flex; justify-content: space-between; align-items: center; }
+  .ex-item { margin-bottom: 11px; }
+  .ex-top { display: flex; justify-content: space-between; font-size: 13px; margin-bottom: 4px; }
+  .bar-bg { height: 8px; background: var(--bg); border-radius: 999px; overflow: hidden; border: 1px solid var(--border); }
+  .bar-fill { height: 100%; border-radius: 999px; transition: width .3s; }
+  .ex-meta { font-size: 11px; color: var(--muted); margin-top: 3px; display: flex; flex-wrap: wrap; gap: 10px; }
+
+  .stack-bar { display: flex; height: 14px; border-radius: 999px; overflow: hidden; margin: 10px 0; background: var(--bg); }
+  .comfort-legend { display: flex; flex-wrap: wrap; gap: 10px; font-size: 12px; color: var(--muted); margin-top: 6px; }
+  .sw { display: inline-block; width: 9px; height: 9px; border-radius: 2px; margin-right: 4px; }
+
+  .insight-list { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+  .insight-chip {
+    font-size: 12px; padding: 5px 10px; border-radius: 8px;
+    background: var(--accent-soft); color: var(--text);
+  }
+
+  .modal-backdrop {
+    position: fixed; inset: 0; background: rgba(0,0,0,.45); display: none;
+    align-items: center; justify-content: center; z-index: 50; padding: 16px;
+  }
+  .modal-backdrop.open { display: flex; }
+  .modal {
+    background: var(--card); border: 1px solid var(--border); border-radius: 14px;
+    width: 100%; max-width: 540px; max-height: 90vh; overflow-y: auto; padding: 18px;
+  }
+  .form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 10px; }
+  .field { display: flex; flex-direction: column; gap: 4px; font-size: 12px; }
+  .field.full { grid-column: 1 / -1; }
+  .field label { color: var(--muted); font-weight: 600; }
+  .modal-foot { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--border); }
+  .advice-box {
+    margin-top: 10px; padding: 10px 12px; border-radius: 10px;
+    background: var(--bg); border: 1px solid var(--border); font-size: 13px;
+  }
+</style>
+</head>
+<body>
+<div class="container">
+  <div class="header">
+    <div class="brand">
+      <div id="statusDot" class="dot"></div>
+      <div>
+        <div class="title">大金空气质量监控</div>
+        <div id="deviceMeta" class="subtitle">正在连接传感器...</div>
+      </div>
+    </div>
+    <div class="pills">
+      <span id="iaqBadge" class="pill">--</span>
+      <span id="comfortBadge" class="pill">露点 --</span>
+      <span id="sysBadge" class="pill">内存 -- · 磁盘 --</span>
+      <span id="syncBadge" class="pill">主备 --</span>
+      <button class="btn" id="themeBtn" title="切换深色/浅色">🌓</button>
+      <button class="btn" id="settingsBtn">⚙ 设置</button>
+    </div>
+  </div>
+
+  <div id="cardsGrid" class="cards-grid"></div>
+
+  <div class="card">
+    <div class="toolbar">
+      <div class="btn-group" id="rangeGroup">
+        <button class="btn" data-range="15m">近 15 分钟</button>
+        <button class="btn active" data-range="2h">近 2 小时 (5秒)</button>
+        <button class="btn" data-range="24h">24 小时</button>
+        <button class="btn" data-range="7d">7 天</button>
+        <button class="btn" data-range="30d">30 天</button>
+        <button class="btn" data-range="all">全部</button>
+        <button class="btn" data-range="custom">自定义</button>
+        <button class="btn" id="resetZoomBtn" style="display:none;">↺ 重置缩放</button>
+      </div>
+      <div class="btn-group">
+        <span id="resHint" class="subtitle" style="margin-right:4px;">--</span>
+        <button class="btn active" id="modeSingle">单指标详图</button>
+        <button class="btn" id="modeOverview">全指标总览</button>
+      </div>
+    </div>
+    <div id="customDates" class="date-inputs" style="margin-bottom:10px;">
+      <span class="subtitle">起:</span><input type="datetime-local" id="fromInput">
+      <span class="subtitle">止:</span><input type="datetime-local" id="toInput">
+      <button class="btn primary" id="applyCustomBtn">查询</button>
+    </div>
+    <div id="metricTabs" class="btn-group" style="margin-bottom:10px;"></div>
+    <div id="singleWrap" class="chart-wrap">
+      <canvas id="mainCanvas"></canvas>
+      <div id="mainTip" class="tooltip"></div>
+    </div>
+    <div id="overviewGrid" class="overview-grid"></div>
+  </div>
+
+  <div class="two-col">
+    <div class="card">
+      <div class="sec-title">
+        <span>超标时长与峰值统计</span>
+        <span id="statsRangeInfo" class="subtitle">--</span>
+      </div>
+      <div id="exceedList"></div>
+    </div>
+    <div class="card">
+      <div class="sec-title">
+        <span>温湿度舒适度与露点分析</span>
+        <span id="avgDewBadge" class="subtitle">--</span>
+      </div>
+      <div id="comfortSummary"></div>
+      <div id="liveAdvice" class="advice-box">--</div>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="toolbar">
+      <div class="sec-title" style="margin:0;">0–23 点分时规律分布</div>
+      <div class="btn-group" id="hourlyMetricTabs"></div>
+    </div>
+    <div class="chart-wrap sm">
+      <canvas id="hourlyCanvas"></canvas>
+      <div id="hourlyTip" class="tooltip"></div>
+    </div>
+    <div id="insightChips" class="insight-list"></div>
+  </div>
+</div>
+
+<div id="settingsModal" class="modal-backdrop">
+  <div class="modal">
+    <div class="sec-title">
+      <span>监控与主备同步设置</span>
+      <button class="btn" id="closeModalBtn">✕</button>
+    </div>
+    <div class="form-grid">
+      <div class="field">
+        <label>传感器 IP / 主机</label>
+        <input type="text" id="cfgHost">
+      </div>
+      <div class="field">
+        <label>采集间隔 (2~60 秒)</label>
+        <input type="number" id="cfgPollInterval" min="2" max="60">
+      </div>
+      <div class="field">
+        <label>本地数据保留天数</label>
+        <input type="number" id="cfgRetention" min="1" max="3650">
+      </div>
+      <div class="field"><label>CO₂ 阈值 (ppm)</label><input type="number" id="cfgThCO2" step="50"></div>
+      <div class="field"><label>PM2.5 阈值 (µg/m³)</label><input type="number" id="cfgThPM25" step="5"></div>
+      <div class="field"><label>PM10 阈值 (µg/m³)</label><input type="number" id="cfgThPM10" step="5"></div>
+      <div class="field"><label>TVOC 阈值 (ppb)</label><input type="number" id="cfgThTVOC" step="20"></div>
+      <div class="field"><label>甲醛阈值 (mg/m³)</label><input type="number" id="cfgThHCHO" step="0.01"></div>
+      <div class="field">
+        <label>节点角色 (Sync Role)</label>
+        <select id="cfgSyncRole">
+          <option value="hub">hub (电脑主采主存)</option>
+          <option value="edge">edge (K3C 备采/24h镜像)</option>
+          <option value="standalone">standalone (单机独立)</option>
+        </select>
+      </div>
+      <div class="field">
+        <label>同步校验 Token (可选)</label>
+        <input type="text" id="cfgSyncToken" placeholder="留空则免校验">
+      </div>
+      <div class="field full">
+        <label>对端地址 (Hub 填路由器 http://192.168.1.1:8090)</label>
+        <input type="text" id="cfgSyncPeer" placeholder="http://192.168.1.1:8090">
+      </div>
+      <div class="field">
+        <label>心跳周期 (秒)</label>
+        <input type="number" id="cfgSyncHeartbeat" min="5" max="120">
+      </div>
+      <div class="field">
+        <label>K3C 租约超时接管 (秒)</label>
+        <input type="number" id="cfgSyncLease" min="10" max="600">
+      </div>
+      <div class="field">
+        <label>K3C 镜像保留时长 (小时)</label>
+        <input type="number" id="cfgSyncKeepHours" min="1" max="168">
+      </div>
+      <div class="field">
+        <label>K3C 离线缓存上限 (天)</label>
+        <input type="number" id="cfgSyncMaxDays" min="1" max="90">
+      </div>
+    </div>
+    <div class="modal-foot">
+      <button class="btn" id="flushNowBtn">立即落盘</button>
+      <button class="btn" id="syncNowBtn">立即同步</button>
+      <button class="btn primary" id="saveCfgBtn">保存配置</button>
+    </div>
+  </div>
+</div>
+
+<script>
+const METRICS = [
+  { key: 'co2',  name: 'CO₂ 二氧化碳', short: 'CO₂',  unit: 'ppm',   dec: 0, color: '#0ea5e9', thKey: 'co2' },
+  { key: 'pm25', name: 'PM2.5 细颗粒', short: 'PM2.5', unit: 'µg/m³', dec: 0, color: '#8b5cf6', thKey: 'pm25' },
+  { key: 'pm10', name: 'PM10 可吸入',  short: 'PM10',  unit: 'µg/m³', dec: 0, color: '#6366f1', thKey: 'pm10' },
+  { key: 'tvoc', name: 'TVOC 挥发物',  short: 'TVOC',  unit: 'ppb',   dec: 0, color: '#ec4899', thKey: 'tvoc' },
+  { key: 'temp', name: '温度',         short: '温度',  unit: '°C',    dec: 2, color: '#f97316', thKey: null },
+  { key: 'hum',  name: '相对湿度',     short: '湿度',  unit: '%',     dec: 1, color: '#06b6d4', thKey: null },
+  { key: 'hcho', name: '甲醛 HCHO',    short: '甲醛',  unit: 'mg/m³', dec: 3, color: '#10b981', thKey: 'hcho', optional: true }
+];
+
+const state = {
+  range: '2h',
+  customFrom: 0,
+  customTo: 0,
+  zoomFrom: 0,
+  zoomTo: 0,
+  viewMode: 'single',
+  activeMetric: 'co2',
+  hourlyMetric: 'co2',
+  live: null,
+  series: null,
+  stats: null,
+  hasHCHO: false
+};
+
+function fmtVal(v, dec) {
+  if (v === null || v === undefined || Number.isNaN(v)) return '--';
+  return Number(v).toFixed(dec);
+}
+function niceIntStep(span, targetTicks) {
+  const raw = Math.max(1, span / Math.max(1, targetTicks));
+  const pow = Math.pow(10, Math.floor(Math.log10(raw)));
+  const norm = raw / pow;
+  let mult = 1;
+  if (norm > 5) mult = 10;
+  else if (norm > 2) mult = 5;
+  else if (norm > 1) mult = 2;
+  return Math.max(1, Math.round(mult * pow));
+}
+function isSubMinuteMode() {
+  const res = state.series?.resolution || '';
+  if (res.endsWith('s')) return true;
+  if (state.zoomFrom > 0 && state.zoomTo - state.zoomFrom <= 10800) return true;
+  return state.range === '15m' || state.range === '2h';
+}
+function fmtTime(ts) {
+  if (!ts) return '--';
+  const d = new Date(ts * 1000);
+  const p = n => String(n).padStart(2, '0');
+  if (isSubMinuteMode()) {
+    return `${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`;
+  }
+  if (state.range === '24h') {
+    return `${p(d.getHours())}:${p(d.getMinutes())}`;
+  }
+  return `${p(d.getMonth()+1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;
+}
+function fmtFullTime(ts) {
+  if (!ts) return '--';
+  const d = new Date(ts * 1000);
+  const p = n => String(n).padStart(2, '0');
+  if (isSubMinuteMode()) {
+    return `${p(d.getMonth()+1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`;
+  }
+  return `${p(d.getMonth()+1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;
+}
+function fmtDuration(mins) {
+  if (!mins) return '0 分钟';
+  if (mins < 60) return `${mins} 分钟`;
+  const h = Math.floor(mins / 60), m = mins % 60;
+  return m ? `${h} 小时 ${m} 分` : `${h} 小时`;
+}
+function fmtBytes(b) {
+  if (!b) return '0 B';
+  if (b < 1024) return `${b} B`;
+  if (b < 1048576) return `${(b/1024).toFixed(1)} KB`;
+  return `${(b/1048576).toFixed(2)} MB`;
+}
+
+function visibleMetrics() {
+  return METRICS.filter(m => !m.optional || state.hasHCHO);
+}
+
+function buildRangeQuery() {
+  if (state.zoomFrom > 0 && state.zoomTo > state.zoomFrom) {
+    return `from=${state.zoomFrom}&to=${state.zoomTo}`;
+  }
+  if (state.range === 'custom' && state.customFrom > 0) {
+    return `from=${state.customFrom}&to=${state.customTo || Math.floor(Date.now()/1000)}`;
+  }
+  return `range=${encodeURIComponent(state.range)}`;
+}
+
+async function fetchLive() {
+  const res = await fetch('/api/live');
+  if (!res.ok) return;
+  state.live = await res.json();
+  const snap = state.live.snapshot;
+  if (snap && snap.hcho && snap.hcho.valid) state.hasHCHO = true;
+  renderHeader();
+  renderCards();
+}
+
+async function fetchHistory() {
+  const rq = buildRangeQuery();
+  const [sRes, stRes] = await Promise.all([
+    fetch(`/api/series?${rq}`),
+    fetch(`/api/stats?${rq}`)
+  ]);
+  if (sRes.ok) {
+    state.series = await sRes.json();
+    if (state.series.has_hcho) state.hasHCHO = true;
+  }
+  if (stRes.ok) {
+    state.stats = await stRes.json();
+    if (state.stats.has_hcho) state.hasHCHO = true;
+  }
+  const ptsCnt = (state.series?.points || []).length;
+  const resMap = { '5s': '5秒原始点', '10s': '10秒原始点', '1m': '1分钟', 'bucket': '智能聚合' };
+  const rLabel = resMap[state.series?.resolution] || state.series?.resolution || '--';
+  const zoomHint = state.zoomFrom > 0 ? ' (已缩放 · 拖动可继续放大)' : ' (鼠标拖选可放大)';
+  document.getElementById('resHint').textContent = `${rLabel} · ${ptsCnt} 点${state.viewMode === 'single' ? zoomHint : ''}`;
+  document.getElementById('resetZoomBtn').style.display = state.zoomFrom > 0 ? 'inline-block' : 'none';
+
+  renderMetricTabs();
+  renderCards();
+  renderCharts();
+  renderExceedance();
+  renderComfort();
+  renderHourly();
+}
+
+function renderHeader() {
+  const L = state.live;
+  if (!L) return;
+  const dot = document.getElementById('statusDot');
+  const col = L.online ? (L.comfort?.status_color || 'green') : 'gray';
+  dot.className = 'dot ' + col;
+
+  const snap = L.snapshot || {};
+  const model = snap.hardware_model || 'BRY88AX151K';
+  const pm = snap.pm_sensor ? ` · ${snap.pm_sensor}` : '';
+  const rssi = snap.rssi_valid ? ` · RSSI ${snap.rssi} dBm` : '';
+  const onlineTxt = L.online ? '在线' : `离线 (${L.last_error || '重连中'})`;
+  document.getElementById('deviceMeta').textContent = `${model}${pm} · ${L.device_host}${rssi} · ${onlineTxt}`;
+
+  const iaq = document.getElementById('iaqBadge');
+  iaq.textContent = `空气 ${L.comfort?.iaq_grade || '--'}`;
+  iaq.className = `pill badge-${col}`;
+
+  const cb = document.getElementById('comfortBadge');
+  if (L.comfort?.has_dew_point) {
+    cb.textContent = `${L.comfort.thermal_label} · 露点 ${L.comfort.dew_point_c.toFixed(1)}°C`;
+  } else {
+    cb.textContent = L.comfort?.thermal_label || '等待数据';
+  }
+
+  document.getElementById('sysBadge').textContent =
+    `内存 ${L.mem_alloc_mb.toFixed(1)} MB · 存储 ${fmtBytes(L.disk_bytes)}`;
+
+  const sy = L.sync_status || {};
+  const sb = document.getElementById('syncBadge');
+  const pollSec = L.poll_interval_sec || 5;
+  const haMode = L.ha_mode || sy.ha_mode || sy.role;
+  if (haMode === 'hub_active') {
+    sb.textContent = sy.last_error ? `电脑主采(${pollSec}s) · 同步异常` : `电脑主采(${pollSec}s) · 镜像正常`;
+  } else if (haMode === 'edge_standby') {
+    sb.textContent = `K3C 待机镜像 · 同步电脑 ${pollSec}s`;
+  } else if (haMode === 'edge_takeover') {
+    const u = L.unsynced_count || 0;
+    sb.textContent = `K3C 接管采集中(${pollSec}s) · 待回传 ${u} 点`;
+  } else {
+    sb.textContent = `单机采集(${pollSec}s)`;
+  }
+  document.getElementById('liveAdvice').textContent = L.comfort?.advice || '--';
+}
+
+function getLiveMetricVal(snap, key) {
+  if (!snap) return null;
+  const map = {
+    temp: snap.temperature, hum: snap.humidity, pm25: snap.pm25,
+    pm10: snap.pm10, co2: snap.co2, tvoc: snap.tvoc, hcho: snap.hcho
+  };
+  const m = map[key];
+  return (m && m.valid) ? m.value : null;
+}
+
+function renderCards() {
+  const grid = document.getElementById('cardsGrid');
+  const snap = state.live?.snapshot;
+  const th = state.live?.thresholds || {};
+  const statsMetrics = state.stats?.metrics || {};
+  const list = visibleMetrics();
+
+  grid.innerHTML = list.map(m => {
+    const val = getLiveMetricVal(snap, m.key);
+    const limit = m.thKey ? th[m.thKey] : null;
+    let tagText = '正常', tagStyle = 'background:rgba(16,185,129,.12);color:#059669;';
+    if (val === null) {
+      tagText = '等待'; tagStyle = 'background:rgba(148,163,184,.16);color:#64748b;';
+    } else if (limit && val > limit) {
+      tagText = '超标'; tagStyle = 'background:rgba(239,68,68,.15);color:#dc2626;';
+    } else if (limit && val >= limit * 0.75) {
+      tagText = '偏高'; tagStyle = 'background:rgba(245,158,11,.15);color:#d97706;';
+    } else if (m.key === 'hum') {
+      if (val < 40) { tagText = '偏干'; tagStyle = 'background:rgba(245,158,11,.15);color:#d97706;'; }
+      else if (val > 60) { tagText = '偏湿'; tagStyle = 'background:rgba(245,158,11,.15);color:#d97706;'; }
+    }
+    const ms = statsMetrics[m.key];
+    const hasMs = ms && ms.valid_minutes > 0;
+    const avgTxt = hasMs ? fmtVal(ms.avg, m.dec) : '--';
+    const maxTxt = hasMs ? `${fmtVal(ms.max, m.dec)} (${fmtTime(ms.max_ts)})` : '--';
+    const minTxt = hasMs ? `${fmtVal(ms.min, m.dec)} (${fmtTime(ms.min_ts)})` : '--';
+    const sel = (state.viewMode === 'single' && state.activeMetric === m.key) ? 'selected' : '';
+    return `
+      <div class="card metric-card ${sel}" data-key="${m.key}">
+        <div class="m-head">
+          <span class="m-name">${m.name}</span>
+          <span class="m-tag" style="${tagStyle}">${tagText}</span>
+        </div>
+        <div class="m-val-row">
+          <span class="m-val" style="color:${m.color}">${fmtVal(val, m.dec)}</span>
+          <span class="m-unit">${m.unit}</span>
+        </div>
+        <div class="m-sub">
+          <div class="m-sub-row"><span>区间均值</span><span>${avgTxt} ${m.unit}</span></div>
+          <div class="m-sub-row"><span>最高</span><span>${maxTxt}</span></div>
+          <div class="m-sub-row"><span>最低</span><span>${minTxt}</span></div>
+        </div>
+      </div>`;
+  }).join('');
+
+  grid.querySelectorAll('.metric-card').forEach(el => {
+    el.onclick = () => {
+      state.activeMetric = el.dataset.key;
+      state.viewMode = 'single';
+      updateViewButtons();
+      renderMetricTabs();
+      renderCards();
+      renderCharts();
+    };
+  });
+}
+
+function renderMetricTabs() {
+  const list = visibleMetrics();
+  const tabs = document.getElementById('metricTabs');
+  tabs.style.display = state.viewMode === 'single' ? 'flex' : 'none';
+  tabs.innerHTML = list.map(m =>
+    `<button class="btn ${state.activeMetric === m.key ? 'active' : ''}" data-key="${m.key}">${m.short}</button>`
+  ).join('');
+  tabs.querySelectorAll('button').forEach(b => {
+    b.onclick = () => {
+      state.activeMetric = b.dataset.key;
+      renderMetricTabs();
+      renderCards();
+      renderCharts();
+    };
+  });
+
+  const hTabs = document.getElementById('hourlyMetricTabs');
+  hTabs.innerHTML = list.map(m =>
+    `<button class="btn ${state.hourlyMetric === m.key ? 'active' : ''}" data-key="${m.key}">${m.short}</button>`
+  ).join('');
+  hTabs.querySelectorAll('button').forEach(b => {
+    b.onclick = () => {
+      state.hourlyMetric = b.dataset.key;
+      renderMetricTabs();
+      renderHourly();
+    };
+  });
+}
+
+function updateViewButtons() {
+  document.getElementById('modeSingle').classList.toggle('active', state.viewMode === 'single');
+  document.getElementById('modeOverview').classList.toggle('active', state.viewMode === 'overview');
+  document.getElementById('singleWrap').style.display = state.viewMode === 'single' ? 'block' : 'none';
+  document.getElementById('overviewGrid').classList.toggle('show', state.viewMode === 'overview');
+}
+
+function renderCharts() {
+  if (state.viewMode === 'single') {
+    const m = METRICS.find(x => x.key === state.activeMetric) || METRICS[0];
+    drawLineChart(document.getElementById('mainCanvas'), document.getElementById('mainTip'), m, true);
+  } else {
+    const grid = document.getElementById('overviewGrid');
+    const list = visibleMetrics();
+    grid.innerHTML = list.map(m => `
+      <div class="mini-card">
+        <div class="mini-title">
+          <span>${m.name}</span>
+          <span class="subtitle">${m.unit}</span>
+        </div>
+        <div class="chart-wrap sm">
+          <canvas id="mini_${m.key}"></canvas>
+          <div id="miniTip_${m.key}" class="tooltip"></div>
+        </div>
+      </div>`).join('');
+    list.forEach(m => {
+      drawLineChart(
+        document.getElementById(`mini_${m.key}`),
+        document.getElementById(`miniTip_${m.key}`),
+        m,
+        false
+      );
+    });
+  }
+}
+
+function drawLineChart(canvas, tip, metric, detailed) {
+  if (!canvas) return;
+  const rect = canvas.parentElement.getBoundingClientRect();
+  const w = Math.max(200, Math.floor(rect.width));
+  const h = Math.max(150, Math.floor(rect.height));
+  const dpr = window.devicePixelRatio || 1;
+  canvas.width = w * dpr;
+  canvas.height = h * dpr;
+  const ctx = canvas.getContext('2d');
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.clearRect(0, 0, w, h);
+
+  const pts = (state.series?.points || []).filter(p => p[metric.key]?.valid);
+  const muted = getComputedStyle(document.body).getPropertyValue('--muted').trim();
+  const gridColor = getComputedStyle(document.body).getPropertyValue('--grid-line').trim();
+
+  if (pts.length === 0) {
+    ctx.fillStyle = muted;
+    ctx.font = '13px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText('暂无该时间段有效数据，等待采集中...', w / 2, h / 2);
+    canvas.onmousemove = null;
+    canvas.onmouseleave = null;
+    canvas.onmousedown = null;
+    return;
+  }
+
+  const th = metric.thKey ? (state.live?.thresholds?.[metric.thKey] || null) : null;
+  let yMin = Infinity, yMax = -Infinity;
+  pts.forEach(p => {
+    const s = p[metric.key];
+    if (s.min < yMin) yMin = s.min;
+    if (s.max > yMax) yMax = s.max;
+  });
+  if (th && detailed && th > yMax && th < yMax * 2.5) yMax = th;
+
+  let intStep = 0;
+  if (metric.dec === 0) {
+    const rawSpan = Math.max(2, yMax - yMin);
+    intStep = niceIntStep(rawSpan, detailed ? 5 : 3);
+    yMin = Math.max(0, Math.floor((yMin - intStep * 0.2) / intStep) * intStep);
+    yMax = Math.ceil((yMax + intStep * 0.2) / intStep) * intStep;
+    if (yMax <= yMin) yMax = yMin + intStep;
+  } else {
+    if (yMin === yMax) { yMin -= 1; yMax += 1; }
+    const padY = (yMax - yMin) * 0.12;
+    yMin = metric.key === 'temp' ? (yMin - padY) : Math.max(0, yMin - padY);
+    yMax = yMax + padY;
+  }
+
+  const padL = detailed ? 50 : 40, padR = 14, padT = 14, padB = 26;
+  const cw = w - padL - padR, ch = h - padT - padB;
+  const reqFrom = state.series?.from || 0;
+  const reqTo = state.series?.to || 0;
+  const tStart = (reqFrom > 0 && reqTo > reqFrom) ? reqFrom : pts[0].ts;
+  const tEnd = (reqFrom > 0 && reqTo > reqFrom) ? reqTo : pts[pts.length - 1].ts;
+  const xOf = ts => tEnd === tStart ? padL + cw / 2 : padL + ((ts - tStart) / (tEnd - tStart)) * cw;
+  const yOf = v => padT + ch - ((v - yMin) / (yMax - yMin)) * ch;
+
+  // Grid & Y labels
+  ctx.font = '11px sans-serif';
+  ctx.fillStyle = muted;
+  ctx.strokeStyle = gridColor;
+  ctx.lineWidth = 1;
+  if (intStep > 0) {
+    for (let val = yMin; val <= yMax + 1e-6; val += intStep) {
+      const y = yOf(val);
+      ctx.beginPath(); ctx.moveTo(padL, y); ctx.lineTo(padL + cw, y); ctx.stroke();
+      ctx.textAlign = 'right';
+      ctx.fillText(String(Math.round(val)), padL - 6, y + 4);
+    }
+  } else {
+    const yTicks = detailed ? 5 : 3;
+    for (let i = 0; i <= yTicks; i++) {
+      const val = yMin + ((yMax - yMin) * i) / yTicks;
+      const y = yOf(val);
+      ctx.beginPath(); ctx.moveTo(padL, y); ctx.lineTo(padL + cw, y); ctx.stroke();
+      ctx.textAlign = 'right';
+      ctx.fillText(fmtVal(val, metric.dec), padL - 6, y + 4);
+    }
+  }
+
+  // X labels
+  const xTicks = detailed ? 5 : 3;
+  ctx.textAlign = 'center';
+  for (let i = 0; i < xTicks; i++) {
+    const ts = Math.round(tStart + ((tEnd - tStart) * i) / Math.max(1, xTicks - 1));
+    ctx.fillText(fmtTime(ts), xOf(ts), h - 6);
+  }
+
+  // Threshold dashed line
+  if (th && th >= yMin && th <= yMax) {
+    const ty = yOf(th);
+    ctx.save();
+    ctx.setLineDash([5, 4]);
+    ctx.strokeStyle = '#ef4444';
+    ctx.lineWidth = 1.2;
+    ctx.beginPath(); ctx.moveTo(padL, ty); ctx.lineTo(padL + cw, ty); ctx.stroke();
+    ctx.fillStyle = '#ef4444';
+    ctx.textAlign = 'left';
+    ctx.fillText(`阈值 ${th}`, padL + 4, ty - 4);
+    ctx.restore();
+  }
+
+  // Split points into contiguous segments (break line on power-off / offline gaps)
+  const res = state.series?.resolution || '';
+  let gapThresh = 120;
+  if (res === '1m') gapThresh = 180;
+  else if (res === 'bucket') {
+    const estBucket = Math.max(60, (tEnd - tStart) / 480);
+    gapThresh = Math.max(180, estBucket * 2.5);
+  }
+  const segments = [];
+  let curSeg = [pts[0]];
+  for (let i = 1; i < pts.length; i++) {
+    if (pts[i].ts - pts[i - 1].ts > gapThresh) {
+      segments.push(curSeg);
+      curSeg = [pts[i]];
+    } else {
+      curSeg.push(pts[i]);
+    }
+  }
+  segments.push(curSeg);
+
+  // Min-Max shaded band per contiguous segment
+  if (pts.some(p => p[metric.key].max !== p[metric.key].min)) {
+    ctx.save();
+    ctx.fillStyle = metric.color + '24';
+    for (const seg of segments) {
+      if (seg.length < 2) continue;
+      ctx.beginPath();
+      seg.forEach((p, idx) => {
+        const x = xOf(p.ts), y = yOf(p[metric.key].max);
+        if (idx === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+      });
+      for (let i = seg.length - 1; i >= 0; i--) {
+        ctx.lineTo(xOf(seg[i].ts), yOf(seg[i][metric.key].min));
+      }
+      ctx.closePath();
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  // Average line per contiguous segment (dot for single-point segment)
+  ctx.save();
+  ctx.strokeStyle = metric.color;
+  ctx.fillStyle = metric.color;
+  ctx.lineWidth = detailed ? 2.2 : 1.8;
+  for (const seg of segments) {
+    if (seg.length === 1) {
+      ctx.beginPath();
+      ctx.arc(xOf(seg[0].ts), yOf(seg[0][metric.key].avg), 2.5, 0, Math.PI * 2);
+      ctx.fill();
+    } else {
+      ctx.beginPath();
+      seg.forEach((p, idx) => {
+        const x = xOf(p.ts), y = yOf(p[metric.key].avg);
+        if (idx === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+      });
+      ctx.stroke();
+    }
+  }
+  ctx.restore();
+
+  // Save crisp base frame for zero-flicker crosshair + drag-zoom overlay
+  const baseImage = ctx.getImageData(0, 0, canvas.width, canvas.height);
+  let dragStartX = null;
+  let dragCurX = null;
+
+  const drawOverlay = (hoverPt, selX1, selX2) => {
+    ctx.putImageData(baseImage, 0, 0);
+    ctx.save();
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    if (selX1 !== null && selX2 !== null && Math.abs(selX2 - selX1) > 4) {
+      const lx = Math.max(padL, Math.min(selX1, selX2));
+      const rx = Math.min(padL + cw, Math.max(selX1, selX2));
+      ctx.fillStyle = 'rgba(15,118,110,0.16)';
+      ctx.fillRect(lx, padT, rx - lx, ch);
+      ctx.strokeStyle = 'rgba(15,118,110,0.65)';
+      ctx.lineWidth = 1;
+      ctx.strokeRect(lx, padT, rx - lx, ch);
+    }
+    if (hoverPt) {
+      const hx = xOf(hoverPt.ts);
+      const hy = yOf(hoverPt[metric.key].avg);
+      ctx.setLineDash([4, 3]);
+      ctx.strokeStyle = muted;
+      ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.moveTo(hx, padT); ctx.lineTo(hx, padT + ch); ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.fillStyle = metric.color;
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.arc(hx, hy, 4.5, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    }
+    ctx.restore();
+  };
+
+  const findNearest = mx => {
+    let best = pts[0], bestDist = Infinity;
+    for (const p of pts) {
+      const d = Math.abs(xOf(p.ts) - mx);
+      if (d < bestDist) { bestDist = d; best = p; }
+    }
+    return best;
+  };
+
+  const onMove = ev => {
+    const b = canvas.getBoundingClientRect();
+    const clientX = ev.touches ? ev.touches[0].clientX : ev.clientX;
+    const mx = clientX - b.left;
+    if (dragStartX !== null && detailed) {
+      dragCurX = Math.max(padL, Math.min(padL + cw, mx));
+      drawOverlay(null, dragStartX, dragCurX);
+      tip.style.display = 'none';
+      return;
+    }
+    if (mx < padL || mx > padL + cw) {
+      drawOverlay(null, null, null);
+      tip.style.display = 'none';
+      return;
+    }
+    const best = findNearest(mx);
+    if (Math.abs(xOf(best.ts) - mx) > 28) {
+      drawOverlay(null, null, null);
+      tip.style.display = 'none';
+      return;
+    }
+    drawOverlay(best, null, null);
+    const s = best[metric.key];
+    const hasBand = s.max !== s.min;
+    tip.innerHTML = `<div><b>${fmtFullTime(best.ts)}</b></div>`
+      + `<div>${metric.short}: <b>${fmtVal(s.avg, metric.dec)}</b> ${metric.unit}</div>`
+      + (hasBand ? `<div>范围: ${fmtVal(s.min, metric.dec)} ~ ${fmtVal(s.max, metric.dec)}</div>` : '');
+    tip.style.display = 'block';
+    const tx = Math.min(w - 160, Math.max(6, xOf(best.ts) + 10));
+    const ty = Math.max(8, Math.min(h - 60, yOf(s.avg) - 24));
+    tip.style.left = tx + 'px';
+    tip.style.top = ty + 'px';
+  };
+
+  canvas.onmousemove = onMove;
+  canvas.ontouchmove = onMove;
+  canvas.onmouseleave = () => {
+    dragStartX = null;
+    dragCurX = null;
+    drawOverlay(null, null, null);
+    tip.style.display = 'none';
+  };
+
+  if (detailed) {
+    canvas.onmousedown = ev => {
+      if (ev.button !== 0 || tEnd <= tStart) return;
+      const b = canvas.getBoundingClientRect();
+      const mx = ev.clientX - b.left;
+      if (mx < padL || mx > padL + cw) return;
+      dragStartX = mx;
+      dragCurX = mx;
+    };
+    const finishDrag = ev => {
+      if (dragStartX === null) return;
+      const b = canvas.getBoundingClientRect();
+      const endX = Math.max(padL, Math.min(padL + cw, ev.clientX - b.left));
+      const x1 = Math.min(dragStartX, endX);
+      const x2 = Math.max(dragStartX, endX);
+      dragStartX = null;
+      dragCurX = null;
+      drawOverlay(null, null, null);
+      if (x2 - x1 >= 16 && tEnd > tStart) {
+        const ts1 = Math.floor(tStart + ((x1 - padL) / cw) * (tEnd - tStart));
+        const ts2 = Math.ceil(tStart + ((x2 - padL) / cw) * (tEnd - tStart));
+        if (ts2 - ts1 >= 15) {
+          state.zoomFrom = ts1;
+          state.zoomTo = ts2;
+          fetchHistory();
+        }
+      }
+    };
+    canvas.onmouseup = finishDrag;
+    canvas.ondblclick = () => {
+      if (state.zoomFrom > 0) {
+        state.zoomFrom = 0;
+        state.zoomTo = 0;
+        fetchHistory();
+      }
+    };
+  } else {
+    canvas.onmousedown = null;
+    canvas.onmouseup = null;
+    canvas.ondblclick = null;
+  }
+}
+
+function renderExceedance() {
+  const st = state.stats;
+  const el = document.getElementById('exceedList');
+  if (!st || !st.total_minutes) {
+    document.getElementById('statsRangeInfo').textContent = '暂无分钟级统计';
+    el.innerHTML = '<div class="subtitle">等待累计满 1 分钟采样后将显示超标统计</div>';
+    return;
+  }
+  document.getElementById('statsRangeInfo').textContent = `有效采样 ${fmtDuration(st.total_minutes)}`;
+  const keys = ['co2', 'pm25', 'pm10', 'tvoc'];
+  if (st.has_hcho) keys.push('hcho');
+  el.innerHTML = keys.map(k => {
+    const meta = METRICS.find(x => x.key === k);
+    const ms = st.metrics[k];
+    if (!ms || ms.valid_minutes === 0) return '';
+    const pct = ms.exceed_pct || 0;
+    const barColor = pct > 20 ? '#ef4444' : pct > 0 ? '#f59e0b' : '#10b981';
+    return `
+      <div class="ex-item">
+        <div class="ex-top">
+          <span><b>${meta.short}</b> (> ${ms.threshold} ${meta.unit})</span>
+          <span>${fmtDuration(ms.exceed_minutes)} (${pct.toFixed(1)}%)</span>
+        </div>
+        <div class="bar-bg"><div class="bar-fill" style="width:${Math.min(100, pct)}%;background:${barColor}"></div></div>
+        <div class="ex-meta">
+          <span>超标 ${ms.episodes} 次</span>
+          <span>最长连续 ${fmtDuration(ms.longest_episode_min)}</span>
+          <span>峰值 ${fmtVal(ms.max, meta.dec)} (${fmtFullTime(ms.max_ts)})</span>
+        </div>
+      </div>`;
+  }).join('');
+}
+
+function renderComfort() {
+  const c = state.stats?.comfort;
+  const box = document.getElementById('comfortSummary');
+  if (!c || c.valid_minutes === 0) {
+    document.getElementById('avgDewBadge').textContent = '--';
+    box.innerHTML = '<div class="subtitle">暂无温湿度统计样本</div>';
+    return;
+  }
+  document.getElementById('avgDewBadge').textContent = `区间平均露点 ${c.avg_dew_point_c.toFixed(1)}°C`;
+  const segs = [
+    { label: '舒适', pct: c.comfort_pct, color: '#10b981' },
+    { label: '偏干 (<40%)', pct: c.dry_pct, color: '#f59e0b' },
+    { label: '偏湿 (>60%)', pct: c.humid_pct, color: '#3b82f6' },
+    { label: '偏冷 (<18°C)', pct: c.cold_pct, color: '#06b6d4' },
+    { label: '偏热 (>26°C)', pct: c.hot_pct, color: '#ef4444' }
+  ];
+  const sumPct = segs.reduce((a, b) => a + b.pct, 0) || 1;
+  box.innerHTML = `
+    <div class="stack-bar">
+      ${segs.map(s => `<div style="width:${(s.pct/sumPct)*100}%;background:${s.color}" title="${s.label}: ${s.pct}%"></div>`).join('')}
+    </div>
+    <div class="comfort-legend">
+      ${segs.map(s => `<span><i class="sw" style="background:${s.color}"></i>${s.label} ${s.pct.toFixed(1)}%</span>`).join('')}
+    </div>`;
+}
+
+function renderHourly() {
+  const canvas = document.getElementById('hourlyCanvas');
+  const tip = document.getElementById('hourlyTip');
+  const chips = document.getElementById('insightChips');
+  const st = state.stats;
+  const m = METRICS.find(x => x.key === state.hourlyMetric) || METRICS[0];
+
+  chips.innerHTML = (st?.insights || []).map(t => `<span class="insight-chip">💡 ${t}</span>`).join('');
+
+  const rect = canvas.parentElement.getBoundingClientRect();
+  const w = Math.max(240, Math.floor(rect.width));
+  const h = Math.max(150, Math.floor(rect.height));
+  const dpr = window.devicePixelRatio || 1;
+  canvas.width = w * dpr;
+  canvas.height = h * dpr;
+  const ctx = canvas.getContext('2d');
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.clearRect(0, 0, w, h);
+
+  const profile = st?.hourly_profile || [];
+  const muted = getComputedStyle(document.body).getPropertyValue('--muted').trim();
+  const gridColor = getComputedStyle(document.body).getPropertyValue('--grid-line').trim();
+
+  const fieldMap = { temp:'temp_avg', hum:'hum_avg', pm25:'pm25_avg', pm10:'pm10_avg', co2:'co2_avg', tvoc:'tvoc_avg', hcho:'hcho_avg' };
+  const fKey = fieldMap[m.key];
+  const vals = profile.map(b => b.sample_minutes > 0 ? b[fKey] : null);
+  const validVals = vals.filter(v => v !== null);
+
+  if (validVals.length === 0) {
+    ctx.fillStyle = muted;
+    ctx.font = '13px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText('暂无分时数据', w / 2, h / 2);
+    return;
+  }
+
+  const th = m.thKey ? (state.live?.thresholds?.[m.thKey] || null) : null;
+  const rawMax = Math.max(...validVals, th || 0);
+  let yMax = rawMax * 1.12;
+  let intStep = 0;
+  if (m.dec === 0) {
+    intStep = niceIntStep(Math.max(3, rawMax * 1.1), 3);
+    yMax = Math.max(intStep, Math.ceil((rawMax * 1.05) / intStep) * intStep);
+  } else if (yMax <= 0) {
+    yMax = 1;
+  }
+  const padL = 44, padR = 12, padT = 12, padB = 24;
+  const cw = w - padL - padR, ch = h - padT - padB;
+  const yOf = v => padT + ch - (v / yMax) * ch;
+
+  ctx.font = '11px sans-serif';
+  ctx.strokeStyle = gridColor;
+  if (intStep > 0) {
+    for (let val = 0; val <= yMax + 1e-6; val += intStep) {
+      const y = yOf(val);
+      ctx.beginPath(); ctx.moveTo(padL, y); ctx.lineTo(padL + cw, y); ctx.stroke();
+      ctx.fillStyle = muted;
+      ctx.textAlign = 'right';
+      ctx.fillText(String(Math.round(val)), padL - 6, y + 4);
+    }
+  } else {
+    for (let i = 0; i <= 3; i++) {
+      const val = (yMax * i) / 3;
+      const y = yOf(val);
+      ctx.beginPath(); ctx.moveTo(padL, y); ctx.lineTo(padL + cw, y); ctx.stroke();
+      ctx.fillStyle = muted;
+      ctx.textAlign = 'right';
+      ctx.fillText(fmtVal(val, m.dec), padL - 6, y + 4);
+    }
+  }
+
+  const slotW = cw / 24;
+  const barW = Math.max(4, slotW * 0.62);
+  profile.forEach((b, idx) => {
+    const v = vals[idx];
+    const x = padL + idx * slotW + (slotW - barW) / 2;
+    if (v !== null) {
+      const y = yOf(v);
+      ctx.fillStyle = (th && v > th) ? '#ef4444' : m.color;
+      ctx.fillRect(x, y, barW, padT + ch - y);
+    }
+    if (idx % 3 === 0) {
+      ctx.fillStyle = muted;
+      ctx.textAlign = 'center';
+      ctx.fillText(String(idx).padStart(2, '0'), padL + idx * slotW + slotW / 2, h - 6);
+    }
+  });
+
+  if (th && th <= yMax) {
+    const ty = yOf(th);
+    ctx.save();
+    ctx.setLineDash([5, 4]);
+    ctx.strokeStyle = '#ef4444';
+    ctx.beginPath(); ctx.moveTo(padL, ty); ctx.lineTo(padL + cw, ty); ctx.stroke();
+    ctx.restore();
+  }
+
+  canvas.onmousemove = ev => {
+    const br = canvas.getBoundingClientRect();
+    const mx = ev.clientX - br.left;
+    const idx = Math.floor((mx - padL) / slotW);
+    if (idx < 0 || idx > 23 || !profile[idx] || profile[idx].sample_minutes === 0) {
+      tip.style.display = 'none'; return;
+    }
+    const b = profile[idx];
+    tip.innerHTML = `<div><b>${String(idx).padStart(2,'0')}:00 ~ ${String(idx).padStart(2,'0')}:59</b></div>`
+      + `<div>${m.short}均值: <b>${fmtVal(b[fKey], m.dec)}</b> ${m.unit}</div>`
+      + `<div>累计样本: ${b.sample_minutes} 分钟</div>`;
+    tip.style.display = 'block';
+    tip.style.left = Math.min(w - 150, Math.max(8, mx + 10)) + 'px';
+    tip.style.top = '12px';
+  };
+  canvas.onmouseleave = () => { tip.style.display = 'none'; };
+}
+
+// Event bindings
+document.getElementById('rangeGroup').querySelectorAll('button[data-range]').forEach(btn => {
+  btn.onclick = () => {
+    document.getElementById('rangeGroup').querySelectorAll('button[data-range]').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    state.range = btn.dataset.range;
+    state.zoomFrom = 0;
+    state.zoomTo = 0;
+    document.getElementById('customDates').classList.toggle('show', state.range === 'custom');
+    if (state.range !== 'custom') fetchHistory();
+  };
+});
+document.getElementById('resetZoomBtn').onclick = () => {
+  state.zoomFrom = 0;
+  state.zoomTo = 0;
+  fetchHistory();
+};
+document.getElementById('applyCustomBtn').onclick = () => {
+  const f = document.getElementById('fromInput').value;
+  const t = document.getElementById('toInput').value;
+  if (!f) return;
+  state.zoomFrom = 0;
+  state.zoomTo = 0;
+  state.customFrom = Math.floor(new Date(f).getTime() / 1000);
+  state.customTo = t ? Math.floor(new Date(t).getTime() / 1000) : Math.floor(Date.now() / 1000);
+  fetchHistory();
+};
+document.getElementById('modeSingle').onclick = () => { state.viewMode = 'single'; updateViewButtons(); renderMetricTabs(); renderCards(); renderCharts(); };
+document.getElementById('modeOverview').onclick = () => { state.viewMode = 'overview'; updateViewButtons(); renderMetricTabs(); renderCards(); renderCharts(); };
+
+const modal = document.getElementById('settingsModal');
+document.getElementById('settingsBtn').onclick = async () => {
+  const res = await fetch('/api/config');
+  if (res.ok) {
+    const c = await res.json();
+    document.getElementById('cfgHost').value = c.device_host || '';
+    document.getElementById('cfgPollInterval').value = c.poll_interval_sec || 5;
+    document.getElementById('cfgRetention').value = c.retention_days || 365;
+    document.getElementById('cfgThCO2').value = c.thresholds?.co2 || 1000;
+    document.getElementById('cfgThPM25').value = c.thresholds?.pm25 || 35;
+    document.getElementById('cfgThPM10').value = c.thresholds?.pm10 || 50;
+    document.getElementById('cfgThTVOC').value = c.thresholds?.tvoc || 300;
+    document.getElementById('cfgThHCHO').value = c.thresholds?.hcho || 0.08;
+    document.getElementById('cfgSyncRole').value = c.sync?.role || 'hub';
+    document.getElementById('cfgSyncPeer').value = c.sync?.peer_url || '';
+    document.getElementById('cfgSyncToken').value = c.sync?.token || '';
+    document.getElementById('cfgSyncHeartbeat').value = c.sync?.heartbeat_sec || 10;
+    document.getElementById('cfgSyncLease').value = c.sync?.lease_timeout_sec || 20;
+    document.getElementById('cfgSyncKeepHours').value = c.sync?.edge_keep_hours || 24;
+    document.getElementById('cfgSyncMaxDays').value = c.sync?.edge_max_offline_days || 30;
+  }
+  modal.classList.add('open');
+};
+document.getElementById('closeModalBtn').onclick = () => modal.classList.remove('open');
+document.getElementById('saveCfgBtn').onclick = async () => {
+  const payload = {
+    device_host: document.getElementById('cfgHost').value.trim(),
+    poll_interval_sec: Number(document.getElementById('cfgPollInterval').value),
+    retention_days: Number(document.getElementById('cfgRetention').value),
+    thresholds: {
+      co2: Number(document.getElementById('cfgThCO2').value),
+      pm25: Number(document.getElementById('cfgThPM25').value),
+      pm10: Number(document.getElementById('cfgThPM10').value),
+      tvoc: Number(document.getElementById('cfgThTVOC').value),
+      hcho: Number(document.getElementById('cfgThHCHO').value)
+    },
+    sync: {
+      role: document.getElementById('cfgSyncRole').value,
+      peer_url: document.getElementById('cfgSyncPeer').value.trim(),
+      token: document.getElementById('cfgSyncToken').value,
+      interval_sec: 60,
+      heartbeat_sec: Number(document.getElementById('cfgSyncHeartbeat').value),
+      lease_timeout_sec: Number(document.getElementById('cfgSyncLease').value),
+      edge_keep_hours: Number(document.getElementById('cfgSyncKeepHours').value),
+      edge_max_offline_days: Number(document.getElementById('cfgSyncMaxDays').value),
+      purge_after_sync: true
+    }
+  };
+  const res = await fetch('/api/config', { method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify(payload) });
+  if (res.ok) {
+    modal.classList.remove('open');
+    await Promise.all([fetchLive(), fetchHistory()]);
+  }
+};
+document.getElementById('flushNowBtn').onclick = async () => {
+  await fetch('/api/flush', { method: 'POST' });
+  await fetchLive();
+};
+document.getElementById('syncNowBtn').onclick = async () => {
+  await fetch('/api/sync/trigger', { method: 'POST' });
+  await Promise.all([fetchLive(), fetchHistory()]);
+};
+
+// Theme toggle
+const savedTheme = localStorage.getItem('airmon_theme');
+if (savedTheme === 'dark') document.documentElement.setAttribute('data-theme', 'dark');
+document.getElementById('themeBtn').onclick = () => {
+  const isDark = document.documentElement.getAttribute('data-theme') === 'dark';
+  document.documentElement.setAttribute('data-theme', isDark ? 'light' : 'dark');
+  localStorage.setItem('airmon_theme', isDark ? 'light' : 'dark');
+  renderCharts();
+  renderHourly();
+};
+
+window.addEventListener('resize', () => { renderCharts(); renderHourly(); });
+
+async function init() {
+  renderMetricTabs();
+  await Promise.all([fetchLive(), fetchHistory()]);
+  setInterval(() => { if (!document.hidden) fetchLive(); }, 5000);
+  setInterval(() => { if (!document.hidden) fetchHistory(); }, 15000);
+}
+init();
+</script>
+</body>
+</html>

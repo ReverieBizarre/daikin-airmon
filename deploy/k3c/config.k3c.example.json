@@ -1,0 +1,29 @@
+{
+  "device_host": "192.168.1.100",
+  "device_id": "",
+  "listen_addr": "0.0.0.0:8090",
+  "data_dir": "/tmp/airmon-data",
+  "poll_interval_sec": 5,
+  "flush_interval_min": 5,
+  "retention_days": 30,
+  "auto_discover": true,
+  "thresholds": {
+    "co2": 1000,
+    "pm25": 35,
+    "pm10": 50,
+    "tvoc": 300,
+    "hcho": 0.08
+  },
+  "sync": {
+    "role": "edge",
+    "peer_url": "",
+    "token": "",
+    "interval_sec": 60,
+    "heartbeat_sec": 10,
+    "lease_timeout_sec": 20,
+    "edge_keep_hours": 24,
+    "edge_max_offline_days": 30,
+    "purge_after_sync": true,
+    "keep_local_hours": 0
+  }
+}

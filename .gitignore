@@ -1,0 +1,17 @@
+# Build outputs
+/dist/
+*.exe
+*.exe~
+airmon-linux-mips
+
+# Runtime data & personal configuration
+data/
+*.airbin
+*.rawbin
+*.tmp
+config.json
+
+# Logs & OS artifacts
+*.log
+.DS_Store
+Thumbs.db
