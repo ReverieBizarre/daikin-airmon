@@ -78,3 +78,75 @@ func TestSeriesStitchesMinutesBeforeRaw(t *testing.T) {
 		}
 	}
 }
+
+func TestEdgeProxiesLongHistoryToHub(t *testing.T) {
+	hubSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("X-AirMon-Proxied") != "1" {
+			t.Errorf("missing X-AirMon-Proxied header")
+		}
+		writeJSON(w, http.StatusOK, map[string]any{
+			"range":      r.URL.Query().Get("range"),
+			"resolution": "1m",
+			"points": []map[string]any{
+				{"ts": 1700000000},
+				{"ts": 1700000060},
+			},
+		})
+	}))
+	defer hubSrv.Close()
+
+	dir := t.TempDir()
+	cfgMgr, err := config.LoadOrCreate(filepath.Join(dir, "config.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = cfgMgr.Update(func(c *config.Config) error {
+		c.Sync.Role = "edge"
+		return nil
+	})
+	store, err := storage.NewStore(cfgMgr.ResolvedDataDir(), time.Local)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sy := syncer.New(cfgMgr, store)
+	sy.HandleHeartbeat(30, nil, nil)
+	sy.SetHubURL(hubSrv.URL)
+	srv := New(cfgMgr, store, sy, stubLive{}, time.Local)
+
+	// 7d request must transparently proxy to Hub
+	req := httptest.NewRequest(http.MethodGet, "/api/series?range=7d", nil)
+	rec := httptest.NewRecorder()
+	srv.handleSeries(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("7d proxy HTTP %d", rec.Code)
+	}
+	if rec.Header().Get("X-AirMon-Source") != "hub-proxy" {
+		t.Fatalf("expected X-AirMon-Source=hub-proxy, got %q", rec.Header().Get("X-AirMon-Source"))
+	}
+	var body struct {
+		Points []seriesPoint `json:"points"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
+		t.Fatal(err)
+	}
+	if len(body.Points) != 2 {
+		t.Fatalf("expected 2 proxied points, got %d", len(body.Points))
+	}
+
+	// 2h request must stay local (no proxy header)
+	req2 := httptest.NewRequest(http.MethodGet, "/api/series?range=2h", nil)
+	rec2 := httptest.NewRecorder()
+	srv.handleSeries(rec2, req2)
+	if rec2.Header().Get("X-AirMon-Source") == "hub-proxy" {
+		t.Fatalf("expected 2h query to stay local on edge")
+	}
+
+	// After Hub goodbye, 7d falls back cleanly to local edge store
+	sy.HandleGoodbye()
+	req3 := httptest.NewRequest(http.MethodGet, "/api/series?range=7d", nil)
+	rec3 := httptest.NewRecorder()
+	srv.handleSeries(rec3, req3)
+	if rec3.Code != http.StatusOK || rec3.Header().Get("X-AirMon-Source") == "hub-proxy" {
+		t.Fatalf("expected fallback to local after goodbye, status=%d source=%q", rec3.Code, rec3.Header().Get("X-AirMon-Source"))
+	}
+}

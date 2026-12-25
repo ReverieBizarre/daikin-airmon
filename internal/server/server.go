@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"net"
 	"net/http"
 	"runtime"
 	"strconv"
@@ -203,6 +204,9 @@ func (s *Server) handleSeries(w http.ResponseWriter, r *http.Request) {
 	}
 	cfg := s.cfgMgr.Get()
 	rng, from, to := s.parseRange(r)
+	if s.shouldProxyHistory(from, to) && s.tryProxyToHub(w, r) {
+		return
+	}
 	hasHCHO := false
 	span := to - from
 
@@ -347,6 +351,9 @@ func (s *Server) handleStats(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	_, from, to := s.parseRange(r)
+	if s.shouldProxyHistory(from, to) && s.tryProxyToHub(w, r) {
+		return
+	}
 	recs, err := s.store.QueryMinutes(from, to)
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
@@ -453,8 +460,69 @@ func (s *Server) handleHAHeartbeat(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	if req.HubPort > 0 && req.HubPort <= 65535 {
+		if host, _, err := net.SplitHostPort(r.RemoteAddr); err == nil && host != "" {
+			s.syncer.SetHubURL("http://" + net.JoinHostPort(host, strconv.Itoa(req.HubPort)))
+		}
+	}
 	resp := s.syncer.HandleHeartbeat(req.LeaseSec, req.Snapshot, recs)
 	writeJSON(w, http.StatusOK, resp)
+}
+
+var hubProxyClient = &http.Client{
+	Timeout: 3 * time.Second,
+	Transport: &http.Transport{
+		Proxy:             nil,
+		DisableKeepAlives: true,
+	},
+}
+
+func (s *Server) shouldProxyHistory(from, to int64) bool {
+	if s.syncer == nil || s.syncer.HubURL() == "" {
+		return false
+	}
+	return from == 0 || from < time.Now().Unix()-24*3600 || (to-from) > 24*3600
+}
+
+func (s *Server) tryProxyToHub(w http.ResponseWriter, r *http.Request) bool {
+	if r.Header.Get("X-AirMon-Proxied") != "" {
+		return false
+	}
+	hubURL := s.syncer.HubURL()
+	if hubURL == "" {
+		return false
+	}
+	target := hubURL + r.URL.RequestURI()
+	req, err := http.NewRequestWithContext(r.Context(), http.MethodGet, target, nil)
+	if err != nil {
+		return false
+	}
+	req.Header.Set("X-AirMon-Proxied", "1")
+	if tok := s.cfgMgr.Get().Sync.Token; tok != "" {
+		req.Header.Set("X-AirMon-Token", tok)
+	}
+	resp, err := hubProxyClient.Do(req)
+	if err != nil {
+		return false
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return false
+	}
+	body, err := io.ReadAll(io.LimitReader(resp.Body, 8*1024*1024))
+	if err != nil {
+		return false
+	}
+	if ct := resp.Header.Get("Content-Type"); ct != "" {
+		w.Header().Set("Content-Type", ct)
+	} else {
+		w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	}
+	w.Header().Set("Cache-Control", "no-store")
+	w.Header().Set("X-AirMon-Source", "hub-proxy")
+	w.WriteHeader(http.StatusOK)
+	_, _ = w.Write(body)
+	return true
 }
 
 func (s *Server) handleHAGoodbye(w http.ResponseWriter, r *http.Request) {

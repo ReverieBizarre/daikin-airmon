@@ -7,7 +7,9 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -47,6 +49,7 @@ type Syncer struct {
 	haMu           sync.RWMutex
 	leaseExpiry    time.Time
 	lastBackfillAt time.Time
+	hubURL         string
 
 	hbMu     sync.Mutex
 	hbBuf    []storage.RawRecord
@@ -166,10 +169,11 @@ func (s *Syncer) TriggerNow(ctx context.Context) error {
 	return s.SyncOnce(ctx)
 }
 
-// HeartbeatPayload is sent from Hub (PC) to Edge (K3C) every ~10 seconds.
+// HeartbeatPayload is sent from Hub (PC) to Edge (router) every ~10 seconds.
 type HeartbeatPayload struct {
 	TS       int64                  `json:"ts"`
 	LeaseSec int                    `json:"lease_sec"`
+	HubPort  int                    `json:"hub_port,omitempty"`
 	Snapshot *device.DeviceSnapshot `json:"snapshot,omitempty"`
 	RawB64   string                 `json:"raw_b64,omitempty"`
 }
@@ -231,10 +235,36 @@ func (s *Syncer) HandleBackfill(recs []storage.RawRecord) (int, error) {
 	return accepted, nil
 }
 
+// SetHubURL records the online Hub's base URL learned from incoming heartbeat packets.
+func (s *Syncer) SetHubURL(url string) {
+	u := strings.TrimRight(strings.TrimSpace(url), "/")
+	if u == "" {
+		return
+	}
+	s.haMu.Lock()
+	s.hubURL = u
+	s.haMu.Unlock()
+}
+
+// HubURL returns the online Hub's base URL when running as Edge with an active lease.
+func (s *Syncer) HubURL() string {
+	cfg := s.cfgMgr.Get()
+	if cfg.Sync.Role != "edge" {
+		return ""
+	}
+	s.haMu.RLock()
+	defer s.haMu.RUnlock()
+	if s.hubURL == "" || s.leaseExpiry.IsZero() || !time.Now().Before(s.leaseExpiry) {
+		return ""
+	}
+	return s.hubURL
+}
+
 // HandleGoodbye clears the active Hub lease on Edge and wakes Edge's poller immediately.
 func (s *Syncer) HandleGoodbye() {
 	s.haMu.Lock()
 	s.leaseExpiry = time.Time{}
+	s.hubURL = ""
 	s.haMu.Unlock()
 
 	select {
@@ -326,7 +356,7 @@ func (s *Syncer) SyncOnce(ctx context.Context) error {
 	switch cfg.Sync.Role {
 	case "hub":
 		if peer != "" {
-			err = s.runHubCycle(ctx, peer, cfg.Sync)
+			err = s.runHubCycle(ctx, peer, cfg.ListenAddr, cfg.Sync)
 		}
 	case "edge":
 		err = s.runEdgeCycle(ctx, peer, cfg.Sync)
@@ -345,7 +375,19 @@ func (s *Syncer) SyncOnce(ctx context.Context) error {
 	return err
 }
 
-func (s *Syncer) runHubCycle(ctx context.Context, peer string, sc config.SyncConfig) error {
+func parseListenPort(addr string) int {
+	_, portStr, err := net.SplitHostPort(strings.TrimSpace(addr))
+	if err != nil {
+		return 0
+	}
+	p, err := strconv.Atoi(portStr)
+	if err != nil || p <= 0 || p > 65535 {
+		return 0
+	}
+	return p
+}
+
+func (s *Syncer) runHubCycle(ctx context.Context, peer, listenAddr string, sc config.SyncConfig) error {
 	// 1. Drain buffered 5s raw records for this heartbeat
 	s.hbMu.Lock()
 	recs := s.hbBuf
@@ -356,6 +398,7 @@ func (s *Syncer) runHubCycle(ctx context.Context, peer string, sc config.SyncCon
 	payload := HeartbeatPayload{
 		TS:       time.Now().Unix(),
 		LeaseSec: sc.LeaseTimeoutSec,
+		HubPort:  parseListenPort(listenAddr),
 		Snapshot: snap,
 	}
 	if len(recs) > 0 {
