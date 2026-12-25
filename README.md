@@ -2,7 +2,7 @@
 
 专为**大金空气传感器二代（`BRY88AB151K` / `BRY88AA151K`）**打造的全链路本地化方案：从**免拆机无线刷入开源固件**，到 **5 秒高精度采集、桌面托盘监控与 OpenWrt 路由器主备协同**一条龙搞定，无需大金中央空调或官方网关，全部数据本地可控。
 
-- **100% Go 标准库零外部依赖**：静态单文件运行（无数据库、无 Python/Node、无外网 CDN），Windows 端常驻内存约 **15–23 MB**，OpenWrt MIPS 路由器端 `VmRSS` 约 **3–8 MB**。
+- **100% Go 标准库零外部依赖**：静态单文件运行（无数据库、无 Python/Node、无外网 CDN），Windows 端常驻内存约 **15–23 MB**，路由器端（OpenWrt MIPS / 华硕 ARMv7）`VmRSS` 约 **3–12 MB**。
 - **全时 5 秒高精度 + 分钟聚合**：每 5 秒轮询一次，24 字节紧凑原始点（`YYYY-MM-DD.rawbin`，1 年约 148 MB）+ 52 字节/分钟聚合索引（`YYYY-MM.airbin`）。
 - **电脑 + 路由器主备协同（零 Flash 磨损）**：电脑在线主采并每 10 秒同步给路由器 `/tmp` 纯内存 24h 镜像；电脑关机超过 20 秒路由器自动接管；电脑上线自动拉取离线点 `fsync` 落盘并通知路由器裁回 24 小时。
 
@@ -92,7 +92,7 @@ python3 daikin_stock_ota.py daikin_BRY88AX151K.ota.bin.raw --sha256 <SHA256> --v
 flowchart LR
     S["大金传感器二代<br/>(HTTP MessagePack API)"]
     PC["Windows PC (Hub 主采)<br/>硬盘永久存储 .rawbin + .airbin<br/>桌面托盘 + 全量看板 :8090"]
-    R["OpenWrt 路由器 (Edge 备采/镜像)<br/>/tmp 纯内存 24h 镜像 (~405 KB)<br/>24h 局域网看板 :8090"]
+    R["路由器 Edge (OpenWrt / 华硕 ARMv7)<br/>/tmp 纯内存 24h 镜像 (~405 KB)<br/>24h 局域网看板 :8090"]
 
     PC -- "1. 在线时 5s 轮询" --> S
     PC -- "2. 每 10s 心跳租约 + 5s 点镜像<br/>(PC 正常退出发 goodbye 1s 交接)" --> R
@@ -114,6 +114,7 @@ flowchart LR
 前往本仓库 **[Releases](https://github.com/ReverieBizarre/daikin-airmon/releases)** 下载对应平台的静态单文件：
 - Windows 64 位：`airmon-windows-amd64.exe`
 - OpenWrt MIPS（软浮点，如斐讯 K3C / GRX350）：`airmon-linux-mips`
+- 华硕路由器 ARMv7（如 TUF-AX5400 / RT-AX86U / RT-AC86U / RT-AC68U 等）：`airmon-linux-armv7`
 
 ### 1. Windows 单机 / 主端运行
 1. 将 `airmon-windows-amd64.exe` 放到任意目录（例如 `D:\airmon\`），双击运行（无黑框，会在同目录自动生成 `config.json` 与 `data\`）。
@@ -126,8 +127,9 @@ flowchart LR
    New-NetFirewallRule -DisplayName "AirMon 8090" -Direction Inbound -Protocol TCP -LocalPort 8090 -Action Allow
    ```
 
-### 2. OpenWrt / K3C 路由器备采端部署
-详见 **[deploy/k3c/README.md](deploy/k3c/README.md)**（默认将 `data_dir` 设为 `/tmp/airmon-data` 纯内存目录，完全不磨损路由器 Flash，附带 `procd` 开机自启脚本）。
+### 2. 路由器备采端部署（OpenWrt / 华硕）
+- **OpenWrt / 斐讯 K3C（MIPS）**：详见 **[deploy/k3c/README.md](deploy/k3c/README.md)**（`/tmp/airmon-data` 纯内存 + `procd` 开机自启）。
+- **华硕路由器（ASUSWRT / 梅林 ARMv7）**：详见 **[deploy/asus/README.md](deploy/asus/README.md)**（`/jffs/airmon` 放程序 + `/tmp/airmon-data` 纯内存 + `cru` 保活 + 梅林/原厂 USB 钩子）。
 
 ---
 
@@ -146,6 +148,7 @@ cd daikin-airmon
 go test -v ./...
 CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -trimpath -ldflags="-H=windowsgui -s -w" -o dist/airmon-windows-amd64.exe ./cmd/airmon
 CGO_ENABLED=0 GOOS=linux GOARCH=mips GOMIPS=softfloat go build -trimpath -ldflags="-s -w" -o dist/airmon-linux-mips ./cmd/airmon
+CGO_ENABLED=0 GOOS=linux GOARCH=arm GOARM=7 go build -trimpath -ldflags="-s -w" -o dist/airmon-linux-armv7 ./cmd/airmon
 ```
 
 ### 目录结构
@@ -161,8 +164,10 @@ CGO_ENABLED=0 GOOS=linux GOARCH=mips GOMIPS=softfloat go build -trimpath -ldflag
 │   ├── server/                    # HTTP 服务、gzip 中间件与 REST/同步接口
 │   ├── web/static/index.html      # 内嵌零依赖响应式中文看板
 │   └── tray/                      # 纯 Go Win32 系统托盘 + 非 Windows 信号处理桩
-├── deploy/k3c/                    # OpenWrt procd 启动脚本与纯内存模式示例配置
-└── scripts/build.ps1              # 单测与双端交叉编译脚本
+├── deploy/
+│   ├── asus/                      # 华硕路由器 (ASUSWRT/梅林 ARMv7) 部署脚本与纯内存配置
+│   └── k3c/                       # OpenWrt procd 启动脚本与纯内存模式示例配置
+└── scripts/build.ps1              # 单测与三端交叉编译脚本
 ```
 
 ### 二进制存储格式（全平台统一 LittleEndian）

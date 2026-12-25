@@ -1,0 +1,9 @@
+#!/bin/sh
+# Asuswrt-Merlin /jffs/scripts/services-start hook for AirMon
+
+if [ -x /jffs/airmon/airmon.sh ]; then
+	(
+		sleep 10
+		/jffs/airmon/airmon.sh start
+	) &
+fi

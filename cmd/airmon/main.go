@@ -172,7 +172,7 @@ func runPoller(
 	live *liveHolder,
 	updateTray func(tray.State),
 ) {
-	client := device.NewClient(5 * time.Second)
+	client := device.NewClient(8 * time.Second)
 	consecFailures := 0
 	var lastDiscover time.Time
 
@@ -188,7 +188,7 @@ func runPoller(
 			return
 		}
 
-		pCtx, cancel := context.WithTimeout(ctx, 4500*time.Millisecond)
+		pCtx, cancel := context.WithTimeout(ctx, 8*time.Second)
 		snap, err := client.FetchStatus(pCtx, cfg.DeviceHost)
 		cancel()
 

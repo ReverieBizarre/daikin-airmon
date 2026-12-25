@@ -29,12 +29,23 @@ try {
     go build -trimpath -ldflags="-s -w" -o $mipsBin ./cmd/airmon
     if ($LASTEXITCODE -ne 0) { throw "linux/mips build failed" }
 
+    Write-Host "`n=== 4. Building ASUS Router Linux ARMv7 (headless) ==="
+    $env:CGO_ENABLED = "0"
+    $env:GOOS = "linux"
+    $env:GOARCH = "arm"
+    $env:GOARM = "7"
+    Remove-Item Env:\GOMIPS -ErrorAction SilentlyContinue
+    $armBin = Join-Path $dist "airmon-linux-armv7"
+    go build -trimpath -ldflags="-s -w" -o $armBin ./cmd/airmon
+    if ($LASTEXITCODE -ne 0) { throw "linux/arm (v7) build failed" }
+
     Remove-Item Env:\GOOS -ErrorAction SilentlyContinue
     Remove-Item Env:\GOARCH -ErrorAction SilentlyContinue
     Remove-Item Env:\GOMIPS -ErrorAction SilentlyContinue
+    Remove-Item Env:\GOARM -ErrorAction SilentlyContinue
 
     Write-Host "`n=== Build Artifacts ==="
-    foreach ($f in @($winExe, $mipsBin)) {
+    foreach ($f in @($winExe, $mipsBin, $armBin)) {
         $item = Get-Item $f
         $hash = (Get-FileHash $f -Algorithm SHA256).Hash
         Write-Host ("{0,-32} {1,8:N2} MB  SHA256={2}" -f $item.Name, ($item.Length / 1MB), $hash)

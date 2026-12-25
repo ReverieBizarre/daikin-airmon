@@ -24,12 +24,13 @@ jobs:
       - name: Run unit tests
         run: go test -v ./...
 
-      - name: Build Windows (amd64) and OpenWrt MIPS (softfloat)
+      - name: Build Windows (amd64), OpenWrt MIPS (softfloat), and ASUS ARMv7
         run: |
           mkdir -p dist
           CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -trimpath -ldflags="-H=windowsgui -s -w" -o dist/airmon-windows-amd64.exe ./cmd/airmon
           CGO_ENABLED=0 GOOS=linux GOARCH=mips GOMIPS=softfloat go build -trimpath -ldflags="-s -w" -o dist/airmon-linux-mips ./cmd/airmon
-          (cd dist && sha256sum airmon-windows-amd64.exe airmon-linux-mips > SHA256SUMS.txt)
+          CGO_ENABLED=0 GOOS=linux GOARCH=arm GOARM=7 go build -trimpath -ldflags="-s -w" -o dist/airmon-linux-armv7 ./cmd/airmon
+          (cd dist && sha256sum airmon-windows-amd64.exe airmon-linux-mips airmon-linux-armv7 > SHA256SUMS.txt)
           ls -lh dist
 
       - name: Publish GitHub Release
@@ -40,4 +41,5 @@ jobs:
           files: |
             dist/airmon-windows-amd64.exe
             dist/airmon-linux-mips
+            dist/airmon-linux-armv7
             dist/SHA256SUMS.txt

@@ -5,6 +5,7 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"sync/atomic"
 	"time"
@@ -47,12 +48,23 @@ type Client struct {
 }
 
 // NewClient creates a new device HTTP client.
+// DisableKeepAlives is enabled because ESP32 single-threaded HTTP servers can stall on idle keep-alive sockets.
 func NewClient(timeout time.Duration) *Client {
 	if timeout <= 0 {
-		timeout = 5 * time.Second
+		timeout = 8 * time.Second
+	}
+	tr := &http.Transport{
+		DisableKeepAlives: true,
+		Proxy:             nil, // Direct LAN access without system HTTP proxy interference
+		DialContext: (&net.Dialer{
+			Timeout: 3 * time.Second,
+		}).DialContext,
 	}
 	return &Client{
-		httpClient: &http.Client{Timeout: timeout},
+		httpClient: &http.Client{
+			Timeout:   timeout,
+			Transport: tr,
+		},
 	}
 }
 

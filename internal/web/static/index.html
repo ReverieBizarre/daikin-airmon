@@ -273,7 +273,7 @@
         <label>节点角色 (Sync Role)</label>
         <select id="cfgSyncRole">
           <option value="hub">hub (电脑主采主存)</option>
-          <option value="edge">edge (K3C 备采/24h镜像)</option>
+          <option value="edge">edge (路由器备采/24h镜像)</option>
           <option value="standalone">standalone (单机独立)</option>
         </select>
       </div>
@@ -290,15 +290,15 @@
         <input type="number" id="cfgSyncHeartbeat" min="5" max="120">
       </div>
       <div class="field">
-        <label>K3C 租约超时接管 (秒)</label>
+        <label>路由器租约超时接管 (秒)</label>
         <input type="number" id="cfgSyncLease" min="10" max="600">
       </div>
       <div class="field">
-        <label>K3C 镜像保留时长 (小时)</label>
+        <label>路由器镜像保留时长 (小时)</label>
         <input type="number" id="cfgSyncKeepHours" min="1" max="168">
       </div>
       <div class="field">
-        <label>K3C 离线缓存上限 (天)</label>
+        <label>路由器离线缓存上限 (天)</label>
         <input type="number" id="cfgSyncMaxDays" min="1" max="90">
       </div>
     </div>
@@ -478,10 +478,10 @@ function renderHeader() {
   if (haMode === 'hub_active') {
     sb.textContent = sy.last_error ? `电脑主采(${pollSec}s) · 同步异常` : `电脑主采(${pollSec}s) · 镜像正常`;
   } else if (haMode === 'edge_standby') {
-    sb.textContent = `K3C 待机镜像 · 同步电脑 ${pollSec}s`;
+    sb.textContent = `路由器待机镜像 · 同步电脑 ${pollSec}s`;
   } else if (haMode === 'edge_takeover') {
     const u = L.unsynced_count || 0;
-    sb.textContent = `K3C 接管采集中(${pollSec}s) · 待回传 ${u} 点`;
+    sb.textContent = `路由器接管采集中(${pollSec}s) · 待回传 ${u} 点`;
   } else {
     sb.textContent = `单机采集(${pollSec}s)`;
   }

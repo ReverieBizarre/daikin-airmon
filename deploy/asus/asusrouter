@@ -1,0 +1,11 @@
+#!/bin/sh
+# Stock ASUSWRT USB automount hook (.asusrouter)
+# Copy this file to the root of a USB drive attached to the router as `.asusrouter`
+# and run `chmod +x /tmp/mnt/<USB_LABEL>/.asusrouter` if formatted as ext2/ext3/ext4.
+
+if [ -x /jffs/airmon/airmon.sh ]; then
+	(
+		sleep 10
+		/jffs/airmon/airmon.sh start
+	) &
+fi
